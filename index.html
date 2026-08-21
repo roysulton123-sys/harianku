@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Harian KU - Activity & Task Tracker</title>
+    
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Firebase SDK (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+    <!-- Tailwind Configuration -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'] },
+                    colors: {
+                        cream: '#FAFAF9',
+                        borderLight: '#F1F1EF',
+                        textDark: '#1E293B',
+                        textMuted: '#64748B',
+                        pastel: {
+                            peach: '#FFEDD5', peachDark: '#FDBA74',
+                            blue: '#E0F2FE', blueDark: '#93C5FD',
+                            mint: '#DCFCE7', mintDark: '#86EFAC',
+                        }
+                    },
+                    boxShadow: { 'soft': '0 4px 30px rgba(0, 0, 0, 0.05)' }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gradient-to-br from-[#E0F2FE] via-[#FAFAF9] to-[#FFEDD5] text-textDark font-sans selection:bg-pastel-peach min-h-screen bg-fixed">
+
+    <div class="p-6 md:p-10 max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-10">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight text-slate-800" id="greetingUser">Halo, Memuat... 👋</h1>
+                <p class="text-slate-600 mt-1" id="currentDateDisplay">Mari rencanakan hari yang produktif di Harian KU.</p>
+            </div>
+            <button onclick="toggleModal('userModal')" class="flex items-center gap-3 bg-white/80 backdrop-blur-md px-5 py-2.5 rounded-full border border-white/50 shadow-soft hover:scale-105 transition-transform cursor-pointer">
+                <span id="userAvatar" class="w-8 h-8 rounded-full bg-pastel-mint flex items-center justify-center text-lg shadow-sm">👤</span>
+                <span class="font-semibold text-sm hidden md:block text-slate-700">Ganti Profil</span>
+            </button>
+        </header>
+
+        <!-- Main Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Kiri: Kalender -->
+            <div class="space-y-6">
+                <div class="bg-white/70 backdrop-blur-xl p-6 rounded-3xl shadow-soft border border-white">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-bold flex items-center gap-2">
+                            <i data-lucide="calendar" class="text-pastel-peachDark"></i>
+                            <span id="monthYearDisplay">Bulan Tahun</span>
+                        </h2>
+                        <!-- Navigasi Bulan -->
+                        <div class="flex gap-2">
+                            <button onclick="changeMonth(-1)" class="p-2 bg-white/80 hover:bg-white rounded-xl border border-slate-200 shadow-sm transition-colors text-slate-600 hover:text-slate-900" title="Bulan Sebelumnya">
+                                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                            </button>
+                            <button onclick="changeMonth(1)" class="p-2 bg-white/80 hover:bg-white rounded-xl border border-slate-200 shadow-sm transition-colors text-slate-600 hover:text-slate-900" title="Bulan Berikutnya">
+                                <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 gap-2 text-center text-sm font-semibold text-textMuted mb-2">
+                        <div>Mg</div><div>Sn</div><div>Sl</div><div>Rb</div><div>Km</div><div>Jm</div><div>Sb</div>
+                    </div>
+                    <div id="calendarGrid" class="grid grid-cols-7 gap-2 text-center text-sm font-medium">
+                        <!-- Kalender di-render oleh JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kanan: Timeline Harian -->
+            <div class="lg:col-span-2 bg-white/70 backdrop-blur-xl p-6 md:p-8 rounded-3xl shadow-soft border border-white relative overflow-hidden">
+                <div class="flex justify-between items-center mb-8">
+                    <h2 class="text-2xl font-bold text-slate-800">Timeline Kegiatan</h2>
+                    <button onclick="openAddModal()" class="bg-slate-800 text-white px-5 py-2.5 rounded-2xl font-semibold flex items-center gap-2 hover:bg-slate-900 hover:shadow-lg active:scale-95 transition-all text-sm md:text-base">
+                        <i data-lucide="plus" class="w-5 h-5"></i> Tambah
+                    </button>
+                </div>
+                
+                <div id="timelineFeed" class="space-y-5 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-slate-200 min-h-[200px]">
+                    <!-- Feed Kegiatan di-render oleh JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Tambah/Edit Kegiatan -->
+    <div id="activityModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-[2rem] p-8 w-full max-w-lg shadow-2xl border border-white">
+            <h2 class="text-2xl font-bold mb-6 text-slate-800" id="modalTitle">Agenda Baru</h2>
+            <form id="activityForm" class="space-y-5">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-textMuted mb-2">Mulai Pukul</label>
+                        <input type="time" id="startTime" required class="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none focus:ring-2 focus:ring-pastel-peachDark transition-all" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-textMuted mb-2">Selesai Pukul</label>
+                        <input type="time" id="endTime" required class="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none focus:ring-2 focus:ring-pastel-peachDark transition-all" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-textMuted mb-2">Kategori Kegiatan</label>
+                    <select id="category" class="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none focus:ring-2 focus:ring-pastel-blueDark transition-all">
+                        <option value="Pekerjaan Harian">Pekerjaan Harian</option>
+                        <option value="Dinas Luar">Dinas Luar</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-textMuted mb-2">Uraian Kegiatan</label>
+                    <textarea id="description" required rows="4" placeholder="Ketikkan uraian kegiatanmu di sini..." class="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none focus:ring-2 focus:ring-pastel-blueDark resize-none leading-relaxed transition-all"></textarea>
+                </div>
+                <div class="flex gap-4 pt-4">
+                    <button type="button" onclick="toggleModal('activityModal')" class="flex-1 py-3 rounded-xl font-semibold text-textMuted bg-slate-100 hover:bg-slate-200 transition">Batal</button>
+                    <button type="submit" id="btnSubmitActivity" class="flex-1 py-3 rounded-xl font-semibold text-slate-900 bg-pastel-mint hover:bg-pastel-mintDark transition shadow-sm hover:shadow-md">Simpan Jadwal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Ganti/Tambah User -->
+    <div id="userModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-[2rem] p-8 w-full max-w-md shadow-2xl">
+            <h2 class="text-2xl font-bold mb-6 text-slate-800">Pilih Profil</h2>
+            <div id="userList" class="flex gap-3 mb-6 overflow-x-auto pb-2">
+                <!-- Daftar user di-render JS -->
+            </div>
+            <hr class="mb-6 border-borderLight">
+            <h3 class="font-semibold mb-4 text-sm text-textMuted">Atau Tambah Baru</h3>
+            <form id="userForm" class="space-y-4">
+                <input type="text" id="newUserName" required placeholder="Nama Pengguna" class="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none focus:ring-2 focus:ring-pastel-peachDark transition-all" />
+                <div class="flex gap-4 pt-2">
+                    <button type="button" onclick="toggleModal('userModal')" class="flex-1 py-3 rounded-xl font-semibold text-textMuted bg-slate-100 hover:bg-slate-200">Tutup</button>
+                    <button type="submit" id="btnSubmitUser" class="flex-1 py-3 rounded-xl font-semibold text-white bg-slate-800 hover:bg-slate-900">Daftar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Inisialisasi Firebase & Logika Aplikasi Cloud -->
+    <script>
+        // 1. Inisialisasi Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyBJCRohSlcm61jlZmc6eF0P8LGtnYWAVR4",
+            authDomain: "royjadwal.firebaseapp.com",
+            projectId: "royjadwal",
+            storageBucket: "royjadwal.firebasestorage.app",
+            messagingSenderId: "812961498698",
+            appId: "1:812961498698:web:afefe909f48a0c0bee48b3"
+        };
+
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.firestore();
+
+        // 2. Global State
+        let usersData = [];
+        let activitiesData = [];
+        let currentUser = null;
+        let editingId = null;
+
+        const today = new Date();
+        let selectedDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        let viewMonth = today.getMonth();
+        let viewYear = today.getFullYear();
+
+        const categoryConfig = { 
+            'Pekerjaan Harian': { color: 'bg-pastel-blueDark', badge: 'bg-blue-100 text-blue-700 border-blue-200' },
+            'Dinas Luar': { color: 'bg-pastel-peachDark', badge: 'bg-orange-100 text-orange-700 border-orange-200' }
+        };
+
+        // 3. Realtime Listeners (Firestore Cloud Sync)
+        function initFirestoreListeners() {
+            // Listener Users
+            db.collection("users").onSnapshot((snapshot) => {
+                usersData = [];
+                snapshot.forEach(doc => {
+                    usersData.push({ id: doc.id, ...doc.data() });
+                });
+
+                // Buat default user jika database masih kosong
+                if (usersData.length === 0) {
+                    db.collection("users").add({
+                        name: 'Pengguna Harian KU',
+                        avatar: '✨',
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    return;
+                }
+
+                // Pilih user aktif (atau simpan preferensi ID di localStorage lokal perangkat)
+                const savedUserId = localStorage.getItem('harianKu_activeUser');
+                const matchedUser = usersData.find(u => u.id === savedUserId);
+                currentUser = matchedUser || usersData[0];
+                localStorage.setItem('harianKu_activeUser', currentUser.id);
+
+                updateUI();
+            }, (err) => console.error("Error Users:", err));
+
+            // Listener Activities
+            db.collection("activities").onSnapshot((snapshot) => {
+                activitiesData = [];
+                snapshot.forEach(doc => {
+                    activitiesData.push({ id: doc.id, ...doc.data() });
+                });
+                updateUI();
+            }, (err) => console.error("Error Activities:", err));
+        }
+
+        function updateUI() {
+            if (!currentUser) return;
+            document.getElementById('greetingUser').innerText = `Halo, ${currentUser.name} 👋`;
+            document.getElementById('userAvatar').innerText = currentUser.avatar || '👤';
+            renderCalendar();
+            renderTimeline();
+            renderUsers();
+            updateCurrentDateText();
+            lucide.createIcons();
+        }
+
+        // Toggle Modal
+        function toggleModal(modalId) {
+            document.getElementById(modalId).classList.toggle('hidden');
+        }
+
+        function openAddModal() {
+            editingId = null;
+            document.getElementById('activityForm').reset();
+            document.getElementById('modalTitle').innerText = 'Agenda Baru';
+            document.getElementById('startTime').value = '08:00';
+            document.getElementById('endTime').value = '09:00';
+            document.getElementById('category').value = 'Pekerjaan Harian';
+            toggleModal('activityModal');
+        }
+
+        function editActivity(actId) {
+            const act = activitiesData.find(a => a.id === actId);
+            if(!act) return;
+            
+            editingId = actId;
+            document.getElementById('modalTitle').innerText = 'Edit Agenda';
+            document.getElementById('startTime').value = act.startTime;
+            document.getElementById('endTime').value = act.endTime;
+            document.getElementById('category').value = act.category;
+            document.getElementById('description').value = act.description;
+            
+            toggleModal('activityModal');
+        }
+
+        function changeMonth(offset) {
+            viewMonth += offset;
+            if (viewMonth < 0) {
+                viewMonth = 11;
+                viewYear--;
+            } else if (viewMonth > 11) {
+                viewMonth = 0;
+                viewYear++;
+            }
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+            
+            const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+            document.getElementById('monthYearDisplay').innerText = `${monthNames[viewMonth]} ${viewYear}`;
+            
+            const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+            const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+            for(let i = 0; i < firstDay; i++) grid.innerHTML += `<div></div>`;
+
+            for(let day = 1; day <= daysInMonth; day++) {
+                const currentDateStr = `${viewYear}-${String(viewMonth+1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const isSelected = currentDateStr === selectedDate;
+                
+                const hasActivity = currentUser && activitiesData.some(act => act.userId === currentUser.id && act.date === currentDateStr);
+                const badgeHtml = hasActivity ? `<span class="absolute bottom-1.5 left-1/2 transform -translate-x-1/2 w-1.5 h-1.5 bg-slate-800 rounded-full"></span>` : '';
+                
+                const classes = isSelected ? 'bg-slate-800 text-white shadow-md font-bold' : 'hover:bg-white/80 text-slate-700 bg-white/40 border border-white/50';
+                
+                grid.innerHTML += `
+                    <div onclick="selectDate('${currentDateStr}')" class="p-2 h-10 flex justify-center items-center rounded-xl cursor-pointer transition relative ${classes}">
+                        <span>${day}</span>
+                        ${badgeHtml}
+                    </div>
+                `;
+            }
+            lucide.createIcons();
+        }
+
+        function selectDate(dateStr) {
+            selectedDate = dateStr;
+            renderCalendar();
+            renderTimeline();
+            updateCurrentDateText();
+        }
+
+        function updateCurrentDateText() {
+            const dateObj = new Date(selectedDate);
+            document.getElementById('currentDateDisplay').innerText = `Rencana untuk: ${dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`;
+        }
+
+        function renderTimeline() {
+            const feed = document.getElementById('timelineFeed');
+            if (!currentUser) return;
+            
+            let dailyActs = activitiesData
+                .filter(act => act.userId === currentUser.id && act.date === selectedDate)
+                .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+
+            if (dailyActs.length === 0) {
+                feed.innerHTML = `<div class="text-center text-slate-500 py-10 z-10 relative bg-white/50 backdrop-blur-sm rounded-xl border border-white mt-4">Belum ada kegiatan di tanggal ini.</div>`;
+                return;
+            }
+
+            feed.innerHTML = dailyActs.map(act => {
+                const theme = categoryConfig[act.category] || categoryConfig['Pekerjaan Harian'];
+                const isDone = act.status === 'completed';
+                
+                return `
+                <div class="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group mb-5">
+                    <div class="flex items-center justify-center w-10 h-10 rounded-full bg-white border-4 border-slate-100 shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10 cursor-pointer shadow-sm hover:scale-110 transition" onclick="toggleStatus('${act.id}', '${act.status}')" title="Tandai Selesai">
+                        ${isDone ? `<i data-lucide="check-circle-2" class="text-pastel-mintDark"></i>` : `<div class="w-3 h-3 rounded-full ${theme.color}"></div>`}
+                    </div>
+                    
+                    <div class="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] ${isDone ? 'bg-slate-100/50 opacity-70' : 'bg-white/80'} backdrop-blur-sm p-5 rounded-2xl shadow-sm hover:shadow-md transition-all border border-white">
+                        <div class="flex justify-between items-start mb-3">
+                            <span class="text-xs font-bold text-slate-600 flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg">
+                                <i data-lucide="clock" class="w-3 h-3"></i> ${act.startTime} - ${act.endTime}
+                            </span>
+                            
+                            <div class="flex gap-2 bg-white px-2 py-1 rounded-lg border border-slate-100 shadow-sm opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                                <button onclick="editActivity('${act.id}')" class="text-blue-500 hover:text-blue-700" title="Edit"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                                <span class="w-px bg-slate-200"></span>
+                                <button onclick="deleteActivity('${act.id}')" class="text-red-500 hover:text-red-700" title="Hapus"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>
+                        
+                        <p class="text-[15px] text-slate-800 font-medium whitespace-pre-wrap leading-relaxed ${isDone ? 'line-through text-slate-400' : ''}">${act.description}</p>
+                        
+                        <div class="mt-3">
+                            <span class="text-xs font-semibold px-2 py-1 rounded border ${theme.badge}">${act.category}</span>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+            
+            lucide.createIcons();
+        }
+
+        // Form Kegiatan Submit (Firestore Cloud)
+        document.getElementById('activityForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const start = document.getElementById('startTime').value;
+            const end = document.getElementById('endTime').value;
+            const category = document.getElementById('category').value;
+            const desc = document.getElementById('description').value;
+            
+            if(end <= start) { alert("Waktu selesai harus setelah waktu mulai!"); return; }
+
+            const payload = {
+                userId: currentUser.id,
+                date: selectedDate,
+                startTime: start,
+                endTime: end,
+                category: category,
+                description: desc,
+                status: 'pending',
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+
+            try {
+                if (editingId) {
+                    await db.collection("activities").doc(editingId).update(payload);
+                } else {
+                    payload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                    await db.collection("activities").add(payload);
+                }
+
+                this.reset();
+                toggleModal('activityModal');
+            } catch (err) {
+                console.error("Gagal menyimpan agenda:", err);
+                alert("Terjadi kesalahan saat menyimpan ke cloud.");
+            }
+        });
+
+        // Toggle Status Firestore
+        async function toggleStatus(actId, currentStatus) {
+            try {
+                const nextStatus = currentStatus === 'completed' ? 'pending' : 'completed';
+                await db.collection("activities").doc(actId).update({
+                    status: nextStatus
+                });
+            } catch (err) {
+                console.error("Gagal mengubah status:", err);
+            }
+        }
+
+        // Hapus Kegiatan Firestore
+        async function deleteActivity(actId) {
+            if(confirm("Apakah kamu yakin ingin menghapus kegiatan ini?")) {
+                try {
+                    await db.collection("activities").doc(actId).delete();
+                } catch (err) {
+                    console.error("Gagal menghapus kegiatan:", err);
+                }
+            }
+        }
+
+        // Profil & User
+        function renderUsers() {
+            const list = document.getElementById('userList');
+            list.innerHTML = usersData.map(u => `
+                <button type="button" onclick="switchUser('${u.id}')" class="flex flex-col items-center min-w-[70px] p-2 rounded-xl border border-transparent ${currentUser && currentUser.id === u.id ? 'bg-slate-100 border-slate-200' : 'hover:bg-slate-50'} transition">
+                    <span class="w-10 h-10 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-lg mb-1">${u.avatar || '👤'}</span>
+                    <span class="text-xs font-semibold truncate w-full text-center text-slate-700">${u.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function switchUser(userId) {
+            const selected = usersData.find(u => u.id === userId);
+            if (selected) {
+                currentUser = selected;
+                localStorage.setItem('harianKu_activeUser', currentUser.id);
+                toggleModal('userModal');
+                updateUI();
+            }
+        }
+
+        document.getElementById('userForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const name = document.getElementById('newUserName').value.trim();
+            if (!name) return;
+
+            const avatars = ['😊','💻','🦊','🌻','🚀','⚡','☕','📝'];
+            const randomAvatar = avatars[Math.floor(Math.random() * avatars.length)];
+            
+            try {
+                const docRef = await db.collection("users").add({
+                    name: name,
+                    avatar: randomAvatar,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                this.reset();
+                localStorage.setItem('harianKu_activeUser', docRef.id);
+                toggleModal('userModal');
+            } catch (err) {
+                console.error("Gagal membuat user:", err);
+                alert("Gagal menambahkan profil baru.");
+            }
+        });
+
+        // Jalankan aplikasi & hubungkan listener
+        initFirestoreListeners();
+    </script>
+</body>
+</html>
